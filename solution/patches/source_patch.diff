@@ -1,0 +1,125 @@
+diff --git a/backend/server.js b/backend/server.js
+index ac9faf1..025522a 100644
+--- a/backend/server.js
++++ b/backend/server.js
+@@ -57,7 +57,10 @@ app.post('/api/items', (req, res) => {
+ });
+ 
+ app.delete('/api/items/:id', (req, res) => {
+-  const id = req.params.id;
++  const id = Number(req.params.id);
++  if (!Number.isInteger(id)) {
++    return res.status(400).json({ error: 'item id must be an integer' });
++  }
+   const removed = store.deleteItem(id);
+   if (!removed) {
+     return res.status(404).json({ error: `no item with id ${id}` });
+diff --git a/backend/store.js b/backend/store.js
+index b183426..12c1116 100644
+--- a/backend/store.js
++++ b/backend/store.js
+@@ -86,7 +86,7 @@ function bidsForItem(itemId) {
+  * must never continue to hold the lead.
+  */
+ function currentLeader(itemId) {
+-  const active = bidsForItem(itemId);
++  const active = bidsForItem(itemId).filter((b) => !b.cancelled);
+   if (active.length === 0) {
+     return null;
+   }
+@@ -117,7 +117,7 @@ function placeBid({ itemId, bidderId, amountCents }) {
+ 
+   const leader = currentLeader(itemId);
+   const floor = leader ? leader.amount_cents : item.starting_price_cents - 1;
+-  if (amountCents < floor) {
++  if (amountCents <= floor) {
+     const err = new Error('your bid must exceed the current highest bid');
+     err.code = BID_TOO_LOW;
+     throw err;
+diff --git a/frontend/src/App.css b/frontend/src/App.css
+index e6ff70e..c491cc2 100644
+--- a/frontend/src/App.css
++++ b/frontend/src/App.css
+@@ -174,8 +174,6 @@ button:disabled {
+ .item-card__price {
+   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+   color: var(--accent);
+-  max-height: 0;
+-  overflow: hidden;
+ }
+ 
+ .item-card__meta {
+diff --git a/frontend/src/App.js b/frontend/src/App.js
+index c056a58..c361265 100644
+--- a/frontend/src/App.js
++++ b/frontend/src/App.js
+@@ -1,4 +1,4 @@
+-import React, { useCallback, useEffect, useState } from 'react';
++import React, { useCallback, useEffect, useRef, useState } from 'react';
+ import * as api from './api';
+ import './App.css';
+ 
+@@ -19,6 +19,17 @@ export default function App() {
+   const [closesAt, setClosesAt] = useState('');
+   const [createdBy, setCreatedBy] = useState('');
+ 
++  // A plain boolean state update alone isn't enough to stop a second click
++  // that lands before React has re-rendered the disabled button, since both
++  // click handlers can start running before either state update flushes.
++  // The ref is checked synchronously, before any await, so it blocks a
++  // second submission regardless of render timing. Unlike bids, listing a
++  // new item has no domain-level uniqueness check to fall back on -- two
++  // items can freely share the same title -- so this guard is the only
++  // thing standing between a fast double-click and two identical listings.
++  const isSubmittingItemRef = useRef(false);
++  const [isSubmittingItem, setIsSubmittingItem] = useState(false);
++
+   const [bidItemId, setBidItemId] = useState('');
+   const [bidderId, setBidderId] = useState('');
+   const [bidAmount, setBidAmount] = useState('');
+@@ -53,12 +64,15 @@ export default function App() {
+ 
+   async function handleAddItem(e) {
+     e.preventDefault();
++    if (isSubmittingItemRef.current) return;
+     setError('');
+     const priceCents = Math.round(parseFloat(startingPrice) * 100);
+     if (!itemTitle.trim() || !Number.isFinite(priceCents) || priceCents <= 0 || !closesAt || !createdBy) {
+       setError('Fill in a title, a positive starting price, a closing time, and who is listing it.');
+       return;
+     }
++    isSubmittingItemRef.current = true;
++    setIsSubmittingItem(true);
+     try {
+       await api.createItem({
+         title: itemTitle.trim(),
+@@ -72,6 +86,9 @@ export default function App() {
+       await fetchItems();
+     } catch (err) {
+       setError(err.message);
++    } finally {
++      isSubmittingItemRef.current = false;
++      setIsSubmittingItem(false);
+     }
+   }
+ 
+@@ -102,7 +119,7 @@ export default function App() {
+       setBidAmount('');
+       // A new bid changes the item's current price and leader, not just
+       // the raw bid list, so both views are refreshed together.
+-      await fetchBids();
++      await Promise.all([fetchItems(), fetchBids()]);
+     } catch (err) {
+       setError(err.message);
+     }
+@@ -194,7 +211,9 @@ export default function App() {
+                 ))}
+               </select>
+             </label>
+-            <button type="submit">List item</button>
++            <button type="submit" disabled={isSubmittingItem}>
++              List item
++            </button>
+           </form>
+ 
+           <h2>Place a bid</h2>

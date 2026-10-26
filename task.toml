@@ -1,0 +1,41 @@
+schema_version = "1.1"
+
+[task]
+name = "bidwire/tie-bids-and-stale-leader"
+description = "BidWire is an auction app where the bidding rules don't actually hold up. A bid that just ties the current price gets treated as valid instead of being turned away, and retracting the leading bid doesn't hand things back to whoever's still actively bidding underneath it. The page itself doesn't keep up either -- the current price and leader stay frozen after a new bid until you reload, and on top of that the price is rendered with zero height, so it's invisible no matter what the underlying data says. Removing a listing silently fails because the delete route never converts the ID to a number before comparing it, and listing an item twice by double-clicking creates a duplicate instead of being caught."
+authors = [{ name = "Jordan Ellis" }]
+keywords = ["react", "express", "state-sync", "auction", "bidding", "full-stack", "race-condition", "idempotency", "boundary-condition"]
+
+[metadata]
+category = "bug-fix"
+task_family = "full-stack-defect-bundle"
+source_repo = "bidwire"
+base_commit = "3c244501a302a5a7747ec8a82232434bbd5d584b"
+fail_to_pass_count = 7
+pass_to_pass_count = 3
+skipped_meta_files = []
+
+[verifier]
+timeout_sec = 600.0
+user = "root"
+
+[verifier.env]
+
+[agent]
+timeout_sec = 1800.0
+user = "root"
+
+[solution]
+
+[solution.env]
+
+[environment]
+build_timeout_sec = 1200.0
+cpus = 2
+memory_mb = 4096
+storage_mb = 10240
+gpus = 0
+gpu_types = []
+allow_internet = true
+
+[environment.env]
